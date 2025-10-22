@@ -1,0 +1,112 @@
+{
+  "name": "Lead Capture & Routing Automation",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "Website Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [200, 200],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "capture-lead",
+        "options": {}
+      }
+    },
+    {
+      "id": "2",
+      "name": "Facebook Lead Ads Trigger",
+      "type": "n8n-nodes-base.facebookTrigger",
+      "typeVersion": 1,
+      "position": [200, 400],
+      "parameters": {
+        "object": "page",
+        "event": "leadgen"
+      }
+    },
+    {
+      "id": "3",
+      "name": "Email Lead Parser",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 1,
+      "position": [200, 600],
+      "parameters": {
+        "format": "simple",
+        "downloadAttachments": false,
+        "options": {
+          "searchCriteria": "UNSEEN",
+          "allowUnauthorizedCerts": true
+        }
+      },
+      "credentials": {
+        "imap": "Your Email IMAP Credentials"
+      }
+    },
+    {
+      "id": "4",
+      "name": "Normalize Lead Data",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [600, 400],
+      "parameters": {
+        "functionCode": "return [{\n  json: {\n    source: $node[\"Website Lead Webhook\"].data ? 'Website' : ($node[\"Facebook Lead Ads Trigger\"].data ? 'Facebook Ads' : 'Email/Zillow'),\n    name: $json.name || $json.full_name || $json.FirstName + ' ' + $json.LastName,\n    email: $json.email || $json.Email,\n    phone: $json.phone || $json.Phone,\n    message: $json.message || $json.comments || '',\n  }\n}];"
+      }
+    },
+    {
+      "id": "5",
+      "name": "Send to HubSpot CRM",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 1,
+      "position": [900, 400],
+      "parameters": {
+        "resource": "contact",
+        "operation": "create",
+        "additionalFields": {
+          "email": "={{$json[\"email\"]}}",
+          "firstname": "={{$json[\"name\"]}}",
+          "phone": "={{$json[\"phone\"]}}",
+          "lifecyclestage": "lead"
+        }
+      },
+      "credentials": {
+        "hubspotApi": "Your HubSpot API Credentials"
+      }
+    },
+    {
+      "id": "6",
+      "name": "Notify Sales Team",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 1,
+      "position": [1200, 400],
+      "parameters": {
+        "fromEmail": "leads@yourcompany.com",
+        "toEmail": "sales@yourcompany.com",
+        "subject": "New Lead Captured: {{$json.name}}",
+        "text": "New lead from {{$json.source}}:\n\nName: {{$json.name}}\nEmail: {{$json.email}}\nPhone: {{$json.phone}}\nMessage: {{$json.message}}"
+      },
+      "credentials": {
+        "smtp": "Your SMTP Credentials"
+      }
+    }
+  ],
+  "connections": {
+    "Website Lead Webhook": {
+      "main": [["Normalize Lead Data", 0]]
+    },
+    "Facebook Lead Ads Trigger": {
+      "main": [["Normalize Lead Data", 0]]
+    },
+    "Email Lead Parser": {
+      "main": [["Normalize Lead Data", 0]]
+    },
+    "Normalize Lead Data": {
+      "main": [["Send to HubSpot CRM", 0]]
+    },
+    "Send to HubSpot CRM": {
+      "main": [["Notify Sales Team", 0]]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "1"
+}
